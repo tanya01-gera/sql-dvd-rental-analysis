@@ -1,0 +1,80 @@
+-- DVD Rental Business Analysis
+-- Author: Tanya Gera
+-- Database: dvdrental (PostgreSQL)
+
+-- Query 1: Top 10 Most Rented Films
+-- Finding: Bucket Brotherhood (Travel) leads with 34 rentals
+SELECT 
+    f.title,
+    c.name AS category,
+    COUNT(r.rental_id) AS total_rentals
+FROM film f
+JOIN inventory i ON f.film_id = i.film_id
+JOIN rental r ON i.inventory_id = r.inventory_id
+JOIN film_category fc ON f.film_id = fc.film_id
+JOIN category c ON fc.category_id = c.category_id
+GROUP BY f.title, c.name
+ORDER BY total_rentals DESC
+LIMIT 10;
+
+-- Query 2: Revenue by Film Category  
+-- Finding: Sports generates highest revenue
+SELECT 
+    c.name AS category,
+    COUNT(p.payment_id) AS total_transactions,
+    ROUND(SUM(p.amount)::numeric, 2) AS total_revenue,
+    ROUND(AVG(p.amount)::numeric, 2) AS avg_transaction
+FROM payment p
+JOIN rental r ON p.rental_id = r.rental_id
+JOIN inventory i ON r.inventory_id = i.inventory_id
+JOIN film_category fc ON i.film_id = fc.film_id
+JOIN category c ON fc.category_id = c.category_id
+GROUP BY c.name
+ORDER BY total_revenue DESC;
+
+-- Query 3: Top 10 Customers by Spending
+-- Finding: Eleanor Hunt is top customer - 45 rentals, $211.55
+SELECT 
+    c.customer_id,
+    c.first_name || ' ' || c.last_name AS customer_name,
+    c.email,
+    COUNT(p.payment_id) AS total_rentals,
+    ROUND(SUM(p.amount)::numeric, 2) AS total_spent
+FROM customer c
+JOIN payment p ON c.customer_id = p.customer_id
+GROUP BY c.customer_id, c.first_name, c.last_name, c.email
+ORDER BY total_spent DESC
+LIMIT 10;
+
+-- Query 4: Films Never Rented
+-- Finding: 43 films never rented - inventory optimization opportunity
+SELECT 
+    f.title,
+    f.rental_rate,
+    c.name AS category
+FROM film f
+LEFT JOIN inventory i ON f.film_id = i.film_id
+LEFT JOIN rental r ON i.inventory_id = r.inventory_id
+JOIN film_category fc ON f.film_id = fc.film_id
+JOIN category c ON fc.category_id = c.category_id
+WHERE r.rental_id IS NULL
+ORDER BY f.title;
+
+-- Query 5: Monthly Revenue Trend (CTE + Window Function)
+-- Finding: Peak revenue April 2007, sharp decline in May
+WITH monthly_revenue AS (
+    SELECT 
+        DATE_TRUNC('month', payment_date) AS month,
+        COUNT(payment_id) AS total_transactions,
+        ROUND(SUM(amount)::numeric, 2) AS total_revenue
+    FROM payment
+    GROUP BY DATE_TRUNC('month', payment_date)
+)
+SELECT 
+    TO_CHAR(month, 'Month YYYY') AS month_name,
+    total_transactions,
+    total_revenue,
+    ROUND(total_revenue - LAG(total_revenue) 
+        OVER (ORDER BY month), 2) AS revenue_change
+FROM monthly_revenue
+ORDER BY month;
